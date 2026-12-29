@@ -1,0 +1,38 @@
+# Python virtual environments & bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Editor / IDE settings
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+pyproject.toml
+pyrightconfig.json
+
+# Local raw repository mirror & temporary caches (preprocessed .npz live in datasets/)
+mmWave-AROF-Dataset/
+cached_npz/
+*.zip
+checkpoint_*.json
+
+# Unstaged local scratch / working archives
+results_fair_crc_vs_qngrc/
+paper/
+paper_lncs_6page/
+fair_crc_vs_qngrc_benchmark.py
+classical_vs_quantum_benchmark.py
+classical_vs_quantum_comparison.svg
+classical_vs_quantum_results.json
+old_qngrc_vs_classical_rc_*
+plot_old_qngrc_vs_crc.py
+generate_paper_figures.py
+generate_fair_paper_figures.py
+qngrc_mmwave_arof_results.*
+qngrc_reproduction_results.*

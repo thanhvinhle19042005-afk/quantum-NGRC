@@ -1,0 +1,345 @@
+% Springer Nature Lecture Notes in Computer Science (LNCS) — Strictly <= 6 Pages
+\documentclass[runningheads]{llncs}
+
+\usepackage[T1]{fontenc}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,decorations.pathreplacing}
+
+\setlength{\textfloatsep}{5.5pt plus 1.5pt minus 1.5pt}
+\setlength{\floatsep}{4.5pt plus 1.5pt minus 1.5pt}
+\setlength{\intextsep}{5.5pt plus 1.5pt minus 1.5pt}
+\setlength{\abovecaptionskip}{2.5pt}
+\setlength{\belowcaptionskip}{1.5pt}
+\let\oldthebibliography\thebibliography
+\renewcommand\thebibliography[1]{\oldthebibliography{#1}\setlength{\itemsep}{0.8pt}\setlength{\parskip}{0pt}}
+
+\begin{document}
+
+\title{Fair Capacity-Matched Comparison of Quantum Next-Generation and Classical Reservoir Computing for mmWave ARoF Equalization}
+\titlerunning{Q-NGRC vs. Classical RC for mmWave ARoF Equalization}
+
+\author{L\^{e} Th\`{a}nh Vinh\inst{1}}
+\authorrunning{L\^{e} Th\`{a}nh Vinh}
+\institute{Department of Electrical and Computer Engineering\\
+\email{author@institution.edu}}
+
+\maketitle
+
+\begin{abstract}
+Millimeter-wave analog radio-over-fiber (mmWave ARoF) links offer low-latency fronthaul transport, yet end-to-end analog propagation exposes modulated waveforms to coupled chromatic dispersion and odd-order nonlinear distortion. Quantum Next-Generation Reservoir Computing (Q-NGRC) provides a backpropagation-free photonic equalizer using logarithmic-qubit amplitude encoding and tensor-product states, avoiding the random internal dynamics of conventional reservoirs. Whether Q-NGRC genuinely outperforms classical reservoir computing (Classical RC) once readout capacity and hyperparameters are equalized remains an open question. Here, we adapt Q-NGRC to complex quadrature amplitude modulation equalization and conduct a strictly capacity-matched, multi-run comparison against tuned classical windowed and recurrent reservoirs. Cubic Q-NGRC consistently surpasses its classical counterparts across every paired trial with lower variance and faster training, clarifying when deterministic quantum tensor embeddings outperform randomized reservoirs.
+\keywords{mmWave ARoF \and channel equalization \and quantum next-generation reservoir computing \and classical reservoir computing \and nonlinear distortion.}
+\end{abstract}
+
+% =============================================================================
+\section{Introduction}
+% =============================================================================
+Millimeter-wave analog radio-over-fiber (mmWave ARoF) simplifies 5G-Advanced and 6G fronthaul by transporting wireless waveforms directly over fiber without remote digitization~\cite{lim2010fiberwireless}. Its main drawback is heightened vulnerability to physical-layer impairments: single-mode fiber (SMF) chromatic dispersion and pulse shaping cause symmetric pre- and post-cursor inter-symbol interference (ISI), while electro-optic modulators, photodiodes (PDs), and RF amplifiers generate severe in-band third-order intermodulation distortion (IMD3)~\cite{zhao2027jocn}.
+
+Deep neural equalizers such as MLPs, LSTMs, and Transformers compensate these impairments well on experimental captures~\cite{zhao2026dataset,zhao2027jocn}, but require iterative backpropagation and tens of thousands of weights. Reservoir computing (RC)---spanning classical echo state networks (ESNs)~\cite{jaeger2004esn,rodan2011cycle} and quantum RC~\cite{fujii2017qrc}---avoids backpropagation by training only a linear readout. Next-generation reservoir computing (NGRC)~\cite{gauthier2021ngrc} further replaces random dynamics with explicit delay-embedded polynomials, and Wang \emph{et al.} recently introduced Quantum NGRC (Q-NGRC)~\cite{wang2025qngrc}, encoding $N_s$ delayed features into $\lceil\log_2 N_s\rceil$ qubits via amplitude encoding and generating $S$-th-order monomials through tensor-product states $|Q_{k,\mathrm{lin}}\rangle^{\otimes S}$.
+
+Because ARoF receivers already operate optically, Q-NGRC is an attractive physical equalizer, yet claiming superiority over Classical RC requires strictly equal readout capacity, tuned classical hyperparameters, and repeated splits. In this work, we adapt Q-NGRC to complex QAM equalization via centered I/Q windowing, a leakage-free positivity shift, and streaming Cholesky ridge readout, then compare it fairly against capacity-matched windowed Classical RC and stateful recurrent cycle ESNs across all five experimental links of \texttt{mmWave-AROF-Dataset}.
+
+% =============================================================================
+\section{System Model and Experimental mmWave ARoF Data}
+% =============================================================================
+In the experimental mmWave ARoF testbed~\cite{zhao2026dataset,zhao2027jocn}, Gray-coded unit-power $M$-QAM symbols $s_k = I_k^{\mathrm{tx}} + jQ_k^{\mathrm{tx}}$ ($M\in\{16,64\}$) are shaped by a square-root raised-cosine (RRC) filter ($\beta=0.2$, span $10$, $\mathrm{sps}=10$, $1.2$~GHz bandwidth), modulated onto a $28$~GHz carrier over $1$~m or $10$~km SMF, detected at PD power $P_{\mathrm{PD}}\in\{3,7\}$~dBm, downconverted, and digitized. Raw captures are synchronized via FFT cross-correlation and fractional phase alignment, then matched-filtered and decimated by $10$ (1-SPS, $99{,}990$ aligned symbols) or $5$ (2-SPS fractional spacing, mitigating sampling-phase offsets~\cite{zhao2027jocn,zhao2026fewpilot}). The received baseband sample follows a memory-coupled Volterra channel:
+\begin{equation}
+    r_k = \sum_{m=-\tau}^{\tau} h_m s_{k-m} + \sum_{m_1,m_2,m_3=-\tau}^{\tau} h^{(3)}_{m_1,m_2,m_3}\, s_{k-m_1} s_{k-m_2} s^*_{k-m_3} + \eta_k,
+    \label{eq:channel}
+\end{equation}
+where $h_m$ represents dispersive ISI, $h^{(3)}$ captures dominant in-band cubic IMD3 from modulator/PD/PA saturation (strongest at $7$~dBm), and $\eta_k$ is noise. Table~\ref{tab:datasets} summarizes all five links; uncompensated captures suffer $\mathrm{EVM}>93\%$ and $\mathrm{BER}>0.43$.
+
+\begin{table}[t]
+\centering
+\caption{Experimental mmWave-ARoF Datasets ($f_c=28$~GHz, $99{,}990$ Symbols) and Exact Matched Readout Capacity}
+\label{tab:datasets}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Dataset Tag & Mod. / Fiber / $P_{\mathrm{PD}}$ & SPS & Raw EVM & Tier 1 ($S{=}2$) $d_F$ & Tier 2 ($S{=}3$) $d_F$ & Qubits ($S{=}2 / 3$) \\
+\midrule
+\texttt{10km\_16QAM\_28\_3}       & 16Q / 10~km / 3~dBm & 1 & 103.8\% & 946 ($u{=}21$)   & 2,047 ($u{=}11$) & $6\!\to\!12$ / $5\!\to\!15$ \\
+\texttt{1m\_64QAM\_28\_3}         & 64Q / 1~m / 3~dBm   & 1 & 96.5\%  & 946 ($u{=}21$)   & 2,047 ($u{=}11$) & $6\!\to\!12$ / $5\!\to\!15$ \\
+\texttt{10km\_64QAM\_28\_3}       & 64Q / 10~km / 3~dBm & 1 & 96.1\%  & 946 ($u{=}21$)   & 2,047 ($u{=}11$) & $6\!\to\!12$ / $5\!\to\!15$ \\
+\texttt{10km\_64QAM\_28\_7}       & 64Q / 10~km / 7~dBm & 1 & 93.5\%  & 946 ($u{=}21$)   & 2,047 ($u{=}11$) & $6\!\to\!12$ / $5\!\to\!15$ \\
+\texttt{10km\_64QAM\_28\_7\_2sps} & 64Q / 10~km / 7~dBm & 2 & 93.5\%  & 1,035 ($u{=}11$) & 1,561 ($u{=}5$)  & $6\!\to\!12$ / $5\!\to\!15$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+% =============================================================================
+\section{Proposed Quantum NGRC Equalizer}
+% =============================================================================
+Fig.~\ref{fig:arch_circuit} shows the operational workflow and quantum circuit of the equalizer: amplitude encoding $U_{\mathrm{amp}}(\mathbf{v}_k)$ prepares $|Q_{k,\mathrm{lin}}\rangle$ and $|Q_{k,\mathrm{nonlin}}^S\rangle = |Q_{k,\mathrm{lin}}\rangle^{\otimes S}$ inside the quantum stage prior to computational-basis measurement and classical readout.
+
+\begin{figure}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\sffamily\footnotesize,
+    node distance=2.6mm and 3.4mm,
+    block/.style={rectangle, rounded corners=2.5pt, draw=#1!75!black, fill=#1!10, thick,
+                  align=center, minimum height=9.0mm, inner sep=2.4pt},
+    qgate/.style={rectangle, rounded corners=1.5pt, draw=violet!85!black, fill=violet!12, thick,
+                  align=center, minimum height=6.2mm, minimum width=17mm, inner sep=1.6pt},
+    meter/.style={rectangle, draw=teal!80!black, fill=teal!8, thick, minimum width=6.6mm, minimum height=5.6mm},
+    arr/.style={-{Stealth[length=1.9mm,width=1.5mm]}, thick, draw=black!75}
+]
+% ===== Panel (a): Corrected Parallel-Branch Operational Flow =====
+\node[font=\sffamily\scriptsize\bfseries, anchor=west] at (-1.0, 1.38) {(a) End-to-End Equalizer Operational Workflow (Classical Input $\to$ Quantum States $\to$ Classical Readout)};
+\node[block=gray!60!blue, minimum width=17mm] (rx) at (0, 0.25) {\textbf{mmWave Rx}\\{\scriptsize 28 GHz, RRC}};
+\node[block=blue, right=of rx, minimum width=22mm] (win) {\textbf{I/Q Window \&}\\{\scriptsize Pos. Shift $\mathbf{v}_k$}};
+\node[block=violet, above right=-1.5mm and 5mm of win, minimum width=46mm, minimum height=6.8mm] (qlin_a) {\textbf{Amp. Enc.} $\to |Q_{k,\mathrm{lin}}\rangle$ ($n$ q)};
+\node[block=purple, below right=-1.5mm and 5mm of win, minimum width=46mm, minimum height=6.8mm] (qnl_a) {\textbf{$S$-Copy Enc.} $\to |Q_{k,\mathrm{lin}}\rangle^{\otimes S}$ ($S{\cdot}n$ q)};
+\node[block=teal, right=5mm of win, xshift=51mm, minimum width=24mm] (meas_a) {\textbf{Born Meas. \&}\\{\scriptsize Renorm. $\mathbf{s}_k, \mathbf{r}_k$}};
+\node[block=red, right=of meas_a, minimum width=21mm] (out_a) {\textbf{Ridge Readout}\\{\scriptsize $\hat{\mathbf{y}}_k{=}W_{\mathrm{out}}\mathbf{M}_k$}};
+
+\draw[arr] (rx) -- (win);
+\draw[arr] (win.east) -- ++(2.2mm,0) |- (qlin_a.west);
+\draw[arr] (win.east) -- ++(2.2mm,0) |- (qnl_a.west);
+\draw[arr] (qlin_a.east) -- ++(2.2mm,0) |- ([yshift=2.2mm]meas_a.west);
+\draw[arr] (qnl_a.east) -- ++(2.2mm,0) |- ([yshift=-2.2mm]meas_a.west);
+\draw[arr] (meas_a) -- (out_a);
+
+% ===== Panel (b): Corrected Q-NGRC Quantum Circuit =====
+\node[font=\sffamily\scriptsize\bfseries, anchor=west] at (-1.0, -0.92) {(b) Q-NGRC Quantum Circuit ($|Q_{k,\mathrm{lin}}\rangle$ and $|Q_{k,\mathrm{nonlin}}^S\rangle = |Q_{k,\mathrm{lin}}\rangle^{\otimes S}$ Formed Prior to Measurement)};
+
+% Linear quantum register (y = -1.62)
+\node[anchor=east, font=\scriptsize] (q0) at (0.3, -1.62) {$|0\rangle^{\otimes n}$};
+\node[qgate] (u0) at (2.4, -1.62) {$U_{\mathrm{amp}}(\mathbf{v}_k)$};
+\node[meter] (m0) at (7.4, -1.62) {};
+\draw[thick] (q0.east) -- (u0.west);
+\draw[thick] (0.78,-1.77) -- (0.98,-1.47) node[above, font=\tiny, yshift=-1pt] {$n$};
+\draw[thick] (u0.east) -- node[above, font=\scriptsize] {$|Q_{k,\mathrm{lin}}\rangle$} (m0.west);
+\draw[teal!80!black, thick] ([xshift=-1.9mm,yshift=-1.2mm]m0.center) arc[start angle=165, end angle=15, radius=2.0mm];
+\draw[teal!80!black, thick, -{Stealth[length=1.0mm,width=0.9mm]}] ([yshift=-1.2mm]m0.center) -- ([xshift=1.6mm,yshift=1.4mm]m0.center);
+\node[block=teal, minimum height=6.4mm, minimum width=27mm, font=\scriptsize] (svec) at (10.45, -1.62) {\textbf{Linear Feature}\\$\mathbf{s}_k = \|\mathbf{v}_k\|_2\sqrt{p_{\mathrm{lin}}'}$};
+\draw[double, thick, -{Stealth[length=1.6mm,width=1.3mm]}] (m0.east) -- node[above, font=\tiny] {$p_{\mathrm{lin}}'$} (svec.west);
+
+% Nonlinear S-copy quantum registers (y = -2.48, -3.20, -4.12)
+\node[anchor=east, font=\scriptsize] (q1) at (0.3, -2.48) {$|0\rangle^{\otimes n}$};
+\node[qgate] (u1) at (2.4, -2.48) {$U_{\mathrm{amp}}(\mathbf{v}_k)$};
+\node[meter] (m1) at (7.4, -2.48) {};
+\draw[thick] (q1.east) -- (u1.west);
+\draw[thick] (0.78,-2.63) -- (0.98,-2.33) node[above, font=\tiny, yshift=-1pt] {$n$};
+\draw[thick] (u1.east) -- node[above, font=\scriptsize, pos=0.48] {$|Q_{k,\mathrm{lin}}\rangle^{(1)}$} (4.92, -2.48);
+\draw[thick] (6.58, -2.48) -- (m1.west);
+\draw[teal!80!black, thick] ([xshift=-1.9mm,yshift=-1.2mm]m1.center) arc[start angle=165, end angle=15, radius=2.0mm];
+\draw[teal!80!black, thick, -{Stealth[length=1.0mm,width=0.9mm]}] ([yshift=-1.2mm]m1.center) -- ([xshift=1.6mm,yshift=1.4mm]m1.center);
+
+\node[anchor=east, font=\scriptsize] (q2) at (0.3, -3.20) {$|0\rangle^{\otimes n}$};
+\node[qgate] (u2) at (2.4, -3.20) {$U_{\mathrm{amp}}(\mathbf{v}_k)$};
+\node[meter] (m2) at (7.4, -3.20) {};
+\draw[thick] (q2.east) -- (u2.west);
+\draw[thick] (0.78,-3.35) -- (0.98,-3.05) node[above, font=\tiny, yshift=-1pt] {$n$};
+\draw[thick] (u2.east) -- node[above, font=\scriptsize, pos=0.48] {$|Q_{k,\mathrm{lin}}\rangle^{(2)}$} (4.92, -3.20);
+\draw[thick] (6.58, -3.20) -- (m2.west);
+\draw[teal!80!black, thick] ([xshift=-1.9mm,yshift=-1.2mm]m2.center) arc[start angle=165, end angle=15, radius=2.0mm];
+\draw[teal!80!black, thick, -{Stealth[length=1.0mm,width=0.9mm]}] ([yshift=-1.2mm]m2.center) -- ([xshift=1.6mm,yshift=1.4mm]m2.center);
+
+\node[font=\scriptsize] at (2.4, -3.66) {$\vdots$};
+\node[font=\scriptsize] at (7.4, -3.66) {$\vdots$};
+
+\node[anchor=east, font=\scriptsize] (qS) at (0.3, -4.12) {$|0\rangle^{\otimes n}$};
+\node[qgate] (uS) at (2.4, -4.12) {$U_{\mathrm{amp}}(\mathbf{v}_k)$};
+\node[meter] (mS) at (7.4, -4.12) {};
+\draw[thick] (qS.east) -- (uS.west);
+\draw[thick] (0.78,-4.27) -- (0.98,-3.97) node[above, font=\tiny, yshift=-1pt] {$n$};
+\draw[thick] (uS.east) -- node[above, font=\scriptsize, pos=0.48] {$|Q_{k,\mathrm{lin}}\rangle^{(S)}$} (4.92, -4.12);
+\draw[thick] (6.58, -4.12) -- (mS.west);
+\draw[teal!80!black, thick] ([xshift=-1.9mm,yshift=-1.2mm]mS.center) arc[start angle=165, end angle=15, radius=2.0mm];
+\draw[teal!80!black, thick, -{Stealth[length=1.0mm,width=0.9mm]}] ([yshift=-1.2mm]mS.center) -- ([xshift=1.6mm,yshift=1.4mm]mS.center);
+
+% Quantum tensor-product state block spanning ALL S wires BEFORE measurement!
+\node[draw=purple!85!black, fill=purple!10, rounded corners=2pt, thick, align=center,
+      font=\scriptsize, inner sep=2pt, minimum width=16.6mm, minimum height=21mm] (qstate) at (5.75, -3.30)
+      {\textbf{Tensor}\\\textbf{State}\\[1pt]$|Q_{k,\mathrm{nonlin}}^S\rangle$\\$=\!|Q_{k,\mathrm{lin}}\rangle^{\otimes S}$};
+
+% Classical post-measurement brace joining Born probabilities into classical r_k
+\draw[decorate, decoration={brace, amplitude=4.5pt}, thick, teal!80!black]
+    (7.90, -2.20) -- (7.90, -4.40);
+\node[block=teal, minimum height=10.5mm, minimum width=27mm, font=\scriptsize] (rvec) at (10.45, -3.30) {\textbf{Classical Post-Proc.}\\$\mathbf{r}_k = \|\mathbf{v}_k\|_2^S\sqrt{p_{\mathrm{nl}}'}$};
+\draw[double, thick, -{Stealth[length=1.6mm,width=1.3mm]}] (8.15, -3.30) -- node[above, font=\tiny] {$p_{\mathrm{nl}}'$} (rvec.west);
+
+% Final classical readout block
+\node[block=red, minimum height=20mm, minimum width=23mm, font=\scriptsize] (read) at (13.55, -2.46) {\textbf{Concat \&}\\\textbf{Linear Readout}\\$\mathbf{M}_k=[1,\mathbf{s}_k,\mathbf{r}_k]^T$\\[2pt]$\hat{\mathbf{y}}_k = W_{\mathrm{out}}\mathbf{M}_k$};
+\draw[arr] (svec.east) -- ++(2.2mm,0) |- ([yshift=4.5mm]read.west);
+\draw[arr] (rvec.east) -- ++(2.2mm,0) |- ([yshift=-4.5mm]read.west);
+
+% Dashed background box enclosing ONLY the quantum domain (state prep -> quantum states -> measurement)
+\begin{scope}[on background layer]
+\node[draw=violet!75!black, dashed, thick, rounded corners=4pt, fill=violet!3,
+      fit=(q0)(u0)(m0)(qS)(uS)(mS), inner sep=3.5pt,
+      label={[font=\sffamily\tiny\bfseries, text=violet!80!black]below:Quantum Stage (Encoding $\to |Q_{k,\mathrm{lin}}\rangle, |Q_{k,\mathrm{nonlin}}^S\rangle \to$ Projective Meas.)}] {};
+\end{scope}
+\end{tikzpicture}%
+}
+\caption{Proposed Q-NGRC equalizer: (a) parallel linear/$S$-copy workflow; (b) quantum circuit forming $|Q_{k,\mathrm{lin}}\rangle$ and $|Q_{k,\mathrm{nonlin}}^S\rangle=|Q_{k,\mathrm{lin}}\rangle^{\otimes S}$ before measurement.}
+\label{fig:arch_circuit}
+\end{figure}
+
+\subsection{Centered I/Q Windowing and Positivity Shift}
+To cancel symmetric dispersive ISI, each symbol $s_k$ is equalized from a centered $u$-symbol window ($\tau = \lfloor u/2\rfloor$) of interleaved taps $\mathbf{x}_k = [I_{k-\tau}, Q_{k-\tau}, \dots, I_{k+\tau}, Q_{k+\tau}]^T \in \mathbb{R}^{N_s}$ ($N_s = 2u$ at 1-SPS; $4u$ at 2-SPS). Because computational-basis measurements $\{|i\rangle\langle i|\}$ yield nonnegative Born probabilities $|\psi_i|^2$, taking square roots would discard negative signs and fold all four QAM quadrants into one. Avoiding interferometric phase circuits, we fit per-tap bounds $(\mathbf{x}_{\min}, \mathbf{x}_{\max})$ strictly on the training split and apply an affine positivity shift:
+\begin{equation}
+    \mathbf{v}_k = a + (b - a)\frac{\mathbf{x}_k - \mathbf{x}_{\min}}{\mathbf{x}_{\max} - \mathbf{x}_{\min}}, \qquad [a, b] = [0.05, 0.95],
+    \label{eq:shift}
+\end{equation}
+clipped at inference to $[10^{-4}, 1.5]$. Since $v_{k,i} = \alpha_i x_{k,i} + c_i > 0$, degree-$S$ products of $\mathbf{v}_k$ automatically span all Volterra monomials up to degree $S$ in $\mathbf{x}_k$.
+
+\subsection{Amplitude Encoding, Tensor Nonlinearity, and Streaming Readout}
+The gate $U_{\mathrm{amp}}(\mathbf{v}_k)$ amplitude-encodes $\mathbf{v}_k$ onto $n_{\mathrm{lin}} = \lceil\log_2 N_s\rceil$ qubits ($D=2^{n_{\mathrm{lin}}}$, zero-padded for $i\ge N_s$), and $S$ identical copies form the $S\cdot n_{\mathrm{lin}}$-qubit tensor-product state:
+\begin{equation}
+    |Q_{k,\mathrm{lin}}\rangle = \frac{1}{\|\mathbf{v}_k\|_2}\sum_{i=0}^{N_s-1} v_{k,i}|i\rangle, \qquad
+    |Q_{k,\mathrm{nonlin}}^S\rangle = |Q_{k,\mathrm{lin}}\rangle^{\otimes S}.
+    \label{eq:states}
+\end{equation}
+Unique unordered tuples $0 \le i_1 \le \dots \le i_S < N_s$ yield $N_r = \binom{N_s+S-1}{S}$ cross-tap nonlinear terms; in photonic hardware~\cite{wang2025qngrc}, $S=3$ ($2^{15}=32{,}768$) is equivalently realized by preparing and measuring the $5$-qubit linear state sequentially three times without entangling gates.
+
+Projective measurement yields Born probabilities $p_{\mathrm{lin},i}=|\langle i|Q_{k,\mathrm{lin}}\rangle|^2$ and $p_{\mathrm{nl},\mathbf{i}}=\prod_{m=1}^{S} p_{\mathrm{lin},i_m}$, optionally perturbed by Werner visibility $V\in(0,1]$ as $p' = Vp + (1-V)/\mathcal{D}$~\cite{wang2025qngrc}. Norm renormalization restores $\mathbf{s}_k[i] = \|\mathbf{v}_k\|_2\sqrt{p'_{\mathrm{lin},i}}$ and $\mathbf{r}_k[\mathbf{i}] = \|\mathbf{v}_k\|_2^S\sqrt{p'_{\mathrm{nl},\mathbf{i}}}$, concatenated into $\mathbf{M}_k = [1,\mathbf{s}_k^T,\mathbf{r}_k^T]^T \in \mathbb{R}^{d_F}$ ($d_F = 1 + N_s + N_r$). Accumulating $\mathbf{G}=\sum_c \mathbf{F}_c^T\mathbf{F}_c$ and $\mathbf{R}=\sum_c \mathbf{F}_c^T\mathbf{T}_c$ in $4{,}096$-symbol chunks keeps RAM below $60$~MB, and Cholesky factorization solves the unpenalized-bias readout:
+\begin{equation}
+    W_{\mathrm{out}}^T = \left(\mathbf{G} + \alpha \mathbf{I}_{\mathrm{nobias}}\right)^{-1}\mathbf{R}, \qquad
+    \hat{\mathbf{y}}_k = W_{\mathrm{out}}\mathbf{M}_k = [\hat{I}_k, \hat{Q}_k]^T.
+    \label{eq:ridge}
+\end{equation}
+Neither encoding nor measurement has trainable weights, and batched simulation matches scalar statevectors within $4.4\times 10^{-16}$.
+
+% =============================================================================
+\section{Experimental Setup}
+% =============================================================================
+To ensure a strictly fair comparison across all five links (Table~\ref{tab:datasets}), we match Q-NGRC and Classical RC 1-to-1 in feature count $d_F$ and readout weights $2d_F$ at both the quadratic tier ($d_F=946$ at 1-SPS, $1{,}035$ at 2-SPS) and the cubic tier ($d_F=2{,}047$ at 1-SPS, $1{,}561$ at 2-SPS). We evaluate two classical baselines: a windowed classical RC (CRC-Win) passing the standardized delay window $\mathbf{x}_k$ through a sparse 2-step $\tanh$ reservoir with a linear skip connection ($N_{\mathrm{res}}=N_r$), and a stateful delay-line cycle ESN (Temp-ESN)~\cite{rodan2011cycle} driven chronologically with $N_{\mathrm{res}}=d_F-1$ neurons and lookahead $\tau=\lfloor u/2\rfloor$.
+
+All models share Eq.~\eqref{eq:ridge} on the same CPU and are evaluated using the official RMS EVM (\%) and raw-bit Gray-coded BER utilities~\cite{zhao2026dataset}. For every link, hyperparameters ($\alpha$ for Q-NGRC; input scaling, spectral radius, leak rate, and $\alpha$ for Classical RC) are tuned strictly on a training-only validation slice ($9{,}000$/$3{,}000$ symbols, zero test leakage). Each link is tested ten times across two protocols: five independent random 70/30 splits (Protocol~A, seeds 101--105, fresh reservoirs per run) and five-fold strict chronological non-overlapping blocked CV with boundary guard $u$ (Protocol~B), evaluated by paired two-sided $t$-tests on $\Delta\mathrm{EVM}=\mathrm{EVM}_{\mathrm{Q}}-\mathrm{EVM}_{\mathrm{CRC}}$.
+
+% =============================================================================
+\section{Results and Discussion}
+% =============================================================================
+Tables~\ref{tab:protoA}--\ref{tab:protoB} and Fig.~\ref{fig:results} summarize the multi-run results across all five links. Equalizing readout capacity and tuning hyperparameters noticeably strengthens Classical RC (bringing its 16-QAM EVM down to $8.90\%$), yet a consistent structural gap separates the two families.
+
+\begin{table}[t]
+\centering
+\caption{Protocol A: Capacity-Matched Results (Random 70/30, 5 Runs, Mean $\pm$ SD; $\Delta\mathrm{EVM} = \mathrm{Q}-\mathrm{CRC} < 0$ Favors Q-NGRC)}
+\label{tab:protoA}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+& \multicolumn{2}{c}{\textbf{Tier 1: Quad ($d_F{=}946/1035$)}} & \multicolumn{3}{c}{\textbf{Tier 2: Cubic ($d_F{=}2047/1561$)}} & \multicolumn{2}{c}{\textbf{Cubic BER}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-6}\cmidrule(lr){7-8}
+Dataset & CRC-Win & Q-NGRC ($S{=}2$) & CRC-Win & Q-NGRC ($S{=}3$) & $\Delta$EVM ($p$-val) & CRC-Win & Q-NGRC \\
+\midrule
+16Q 10k 3dBm & $8.90{\pm}0.02$ & $\mathbf{8.77{\pm}0.03}$ & $9.39{\pm}0.03$ & $\mathbf{8.83{\pm}0.04}$ & $\mathbf{-0.56}$ ($1.9{\times}10^{-7}$) & $8.3{\times}10^{-6}$ & $\mathbf{6.7{\times}10^{-6}}$ \\
+64Q 1m 3dBm  & $19.38{\pm}0.04$ & $\mathbf{19.36{\pm}0.03}$ & $18.21{\pm}0.12$ & $\mathbf{16.94{\pm}0.05}$ & $\mathbf{-1.27}$ ($3.5{\times}10^{-6}$) & $7.17{\times}10^{-2}$ & $\mathbf{6.09{\times}10^{-2}}$ \\
+64Q 10k 3dBm & $19.81{\pm}0.05$ & $\mathbf{19.76{\pm}0.05}$ & $17.92{\pm}0.10$ & $\mathbf{16.50{\pm}0.05}$ & $\mathbf{-1.42}$ ($1.2{\times}10^{-6}$) & $6.93{\times}10^{-2}$ & $\mathbf{5.62{\times}10^{-2}}$ \\
+64Q 10k 7dBm & $19.06{\pm}0.06$ & $\mathbf{18.97{\pm}0.06}$ & $17.51{\pm}0.10$ & $\mathbf{15.75{\pm}0.06}$ & $\mathbf{-1.76}$ ($7.7{\times}10^{-6}$) & $6.49{\times}10^{-2}$ & $\mathbf{5.03{\times}10^{-2}}$ \\
+64Q 2S 7dBm  & $\mathbf{9.44{\pm}0.03}$ & $9.91{\pm}0.02$ & $8.68{\pm}0.04$ & $\mathbf{8.50{\pm}0.04}$ & $\mathbf{-0.18}$ ($8.7{\times}10^{-6}$) & $4.55{\times}10^{-3}$ & $\mathbf{3.75{\times}10^{-3}}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Protocol B: Strict Chronological 5-Fold Blocked CV (Zero Overlap, EVM \% Mean $\pm$ SD)}
+\label{tab:protoB}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Dataset & Temp-ESN (Quad) & CRC-Win (Quad) & Q-NGRC ($S{=}2$) & CRC-Win (Cubic) & Q-NGRC ($S{=}3$) & Cubic $p$-val \\
+\midrule
+16Q 10k 3dBm & $28.77{\pm}0.57$ & $8.99{\pm}0.53$ & $\mathbf{8.87{\pm}0.53}$ & $9.41{\pm}0.54$ & $\mathbf{8.88{\pm}0.50}$ & $4.3{\times}10^{-5}$ \\
+64Q 1m 3dBm  & $33.35{\pm}0.89$ & $19.71{\pm}0.69$ & $\mathbf{19.66{\pm}0.68}$ & $18.61{\pm}0.86$ & $\mathbf{17.33{\pm}0.94}$ & $6.1{\times}10^{-6}$ \\
+64Q 10k 3dBm & $31.43{\pm}0.37$ & $19.86{\pm}0.29$ & $\mathbf{19.80{\pm}0.29}$ & $18.00{\pm}0.47$ & $\mathbf{16.63{\pm}0.53}$ & $1.4{\times}10^{-6}$ \\
+64Q 10k 7dBm & $26.02{\pm}0.40$ & $19.13{\pm}0.22$ & $\mathbf{19.00{\pm}0.22}$ & $17.62{\pm}0.18$ & $\mathbf{15.82{\pm}0.23}$ & $4.1{\times}10^{-7}$ \\
+64Q 2S 7dBm  & $9.94{\pm}0.20$  & $\mathbf{9.57{\pm}0.24}$ & $10.04{\pm}0.23$ & $8.83{\pm}0.20$ & $\mathbf{8.65{\pm}0.20}$ & $3.8{\times}10^{-5}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar=0.8pt,
+    bar width=2.8pt,
+    width=0.51\textwidth,
+    height=2.80cm,
+    ymin=0, ymax=22.5,
+    ylabel={RMS EVM (\%)},
+    ylabel style={font=\scriptsize\bfseries, yshift=-3pt},
+    xtick={1,2,3,4,5},
+    xticklabels={16Q,64Q-1m,64Q-10k,64Q-7dB,64Q-2S},
+    xticklabel style={font=\tiny, rotate=12, anchor=east},
+    yticklabel style={font=\tiny},
+    enlarge x limits=0.14,
+    ymajorgrids=true,
+    grid style={dashed, gray!35},
+    title={(a) Capacity-Matched EVM (5 Runs)},
+    title style={font=\scriptsize\bfseries, yshift=16pt},
+    legend style={at={(0.5,1.02)}, anchor=south, legend columns=2, draw=none, font=\tiny, column sep=3pt},
+    legend image code/.code={\draw[#1, draw=none] (0cm,-0.06cm) rectangle (0.22cm,0.08cm);}
+]
+\addplot[fill=orange!85!black, draw=none] coordinates {(1,8.90)(2,19.38)(3,19.81)(4,19.06)(5,9.44)};
+\addplot[fill=teal!80!green, draw=none] coordinates {(1,8.77)(2,19.36)(3,19.76)(4,18.97)(5,9.91)};
+\addplot[fill=red!75!black, draw=none] coordinates {(1,9.39)(2,18.21)(3,17.92)(4,17.51)(5,8.68)};
+\addplot[fill=violet!85!black, draw=none] coordinates {(1,8.83)(2,16.94)(3,16.50)(4,15.75)(5,8.50)};
+\legend{CRC Quad, Q-NGRC $S{=}2$, CRC Cubic, Q-NGRC $S{=}3$}
+\end{axis}
+\end{tikzpicture}%
+\hfill%
+\begin{tikzpicture}
+\begin{axis}[
+    ybar=0.8pt,
+    bar width=2.8pt,
+    width=0.49\textwidth,
+    height=2.80cm,
+    ymin=-2.05, ymax=0.72,
+    ylabel={$\Delta$EVM $=$ Q$-$CRC (\%)},
+    ylabel style={font=\scriptsize\bfseries, yshift=-4pt},
+    xtick={1,2,3,4,5},
+    xticklabels={16Q,64Q-1m,64Q-10k,64Q-7dB,64Q-2S},
+    xticklabel style={font=\tiny, rotate=12, anchor=east},
+    yticklabel style={font=\tiny},
+    enlarge x limits=0.14,
+    ymajorgrids=true,
+    grid style={dashed, gray!35},
+    title={(b) Paired Gain ($<0$: Q Better)},
+    title style={font=\scriptsize\bfseries, yshift=16pt},
+    legend style={at={(0.5,1.02)}, anchor=south, legend columns=2, draw=none, font=\tiny, column sep=3pt},
+    legend image code/.code={\draw[#1, draw=none] (0cm,-0.06cm) rectangle (0.22cm,0.08cm);}
+]
+\addplot[fill=teal!80!green, draw=none] coordinates {(1,-0.124)(2,-0.029)(3,-0.041)(4,-0.096)(5,0.465)};
+\addplot[fill=teal!55!black, draw=none] coordinates {(1,-0.123)(2,-0.044)(3,-0.065)(4,-0.126)(5,0.462)};
+\addplot[fill=violet!85!black, draw=none] coordinates {(1,-0.558)(2,-1.274)(3,-1.417)(4,-1.762)(5,-0.178)};
+\addplot[fill=violet!55!black, draw=none] coordinates {(1,-0.536)(2,-1.279)(3,-1.378)(4,-1.794)(5,-0.171)};
+\draw[black, thin] (axis cs:0.4,0) -- (axis cs:5.6,0);
+\legend{Quad (Rand), Quad (Chrono), Cubic (Rand), Cubic (Chrono)}
+\end{axis}
+\end{tikzpicture}
+\caption{Fair multi-run comparison across all five links: (a) 5-run mean EVM; (b) paired $\Delta\mathrm{EVM}$ under random and chronological splits (50/50 cubic wins).}
+\label{fig:results}
+\end{figure}
+
+At the cubic capacity tier, Q-NGRC ($S=3$, $5\to 15$ qubits) outperforms train-tuned CRC-Win on every trial across all five datasets and both protocols, achieving 50/50 paired wins ($p \le 4.3\times 10^{-5}$). The advantage is largest on nonlinear 64-QAM 1-SPS links, where Q-NGRC cuts EVM by $1.27$ to $1.79$ percentage points and reduces 7~dBm bit errors by $22.5\%$ ($6.49\times 10^{-2}$ to $5.03\times 10^{-2}$). The reason is physical: the tensor state $|Q_{k,\mathrm{lin}}\rangle^{\otimes 3}$ directly spans the cross-tap cubic Volterra subspace needed to invert $h^{(3)}$ in Eq.~\eqref{eq:channel}, whereas random $\tanh$ projections dilute their $2{,}024$ neurons across arbitrary combinations and higher harmonics that contribute little to in-band IMD3 cancellation.
+
+A telling contrast appears at the quadratic tier on the 2-SPS 64-QAM link (\texttt{64Q 2S 7dBm}), where CRC-Win ($9.44\%$) and Temp-ESN ($9.94\%$) beat Q-NGRC Quad ($9.91\%$ random and $10.04\%$ chronological). Because $\tanh(z)\approx z - z^3/3 + \cdots$ is an odd activation, Classical RC already introduces cubic terms into a quadratic-sized reservoir, whereas $S=2$ Q-NGRC generates strictly even products that cannot suppress cubic IMD3. Activating $S=3$ immediately restores Q-NGRC's lead on 2-SPS ($8.50\%$ vs. $8.68\%$ random; $8.65\%$ vs. $8.83\%$ chronological; $\mathrm{BER}=3.75\times 10^{-3}$). Under chronological 5-fold CV (Table~\ref{tab:protoB}), pure recurrent Temp-ESN struggles with symmetric 21-tap dispersion at 1-SPS ($26.02\%$--$33.35\%$), improves sharply at 2-SPS ($9.94\%$), yet still trails cubic Q-NGRC ($8.65\%$).
+
+Removing random internal weights also yields practical benefits. Eliminating reservoir randomness halves 64-QAM cubic EVM standard deviation ($0.05$--$0.06\%$ vs. $0.10$--$0.12\%$) and accelerates median CPU training by $1.4\times$ ($3.69$~s vs. $5.24$~s at Quad; $12.24$~s vs. $17.48$~s at Cubic) by avoiding dense reservoir mixing. Furthermore, open-loop 16-QAM Q-NGRC preserves $\mathrm{BER}=0$ down to Werner visibility $V=0.95$ ($\Delta\mathrm{EVM}=+0.04\%$) and with $5{,}000$ pilots, avoiding the backpropagation overhead of deep equalizers~\cite{zhao2027jocn}.
+
+% =============================================================================
+\section{Conclusion}
+% =============================================================================
+When classical and quantum reservoir equalizers are compared on strictly equal terms, aligning the nonlinear basis with channel physics matters far more than expanding random projections. Our central finding is that cubic Q-NGRC wins all 50/50 capacity-matched trials across every experimental mmWave ARoF link, reducing high-power nonlinear distortion by nearly $1.8$ percentage points in EVM while training faster and more consistently than tuned Classical RC. More importantly, this work demonstrates that backpropagation-free quantum optical processing with only a few qubits is a practical, deterministic, and noise-resilient paradigm for real fiber-wireless receivers, opening a clear path toward hybrid few-pilot photonic equalizers~\cite{zhao2026fewpilot} for future 6G fronthaul.
+
+\bibliographystyle{splncs04}
+\bibliography{references}
+
+\end{document}
